@@ -618,9 +618,6 @@ impl eframe::App for JLauncherApp {
             return;
         }
 
-        // Only request periodic repaint when visible (for UI animations)
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
-
         let screen_rect = ctx.screen_rect();
         let card_w = 650.0_f32.min(screen_rect.width() - 32.0);
         let card_h = 470.0_f32.min(screen_rect.height() - 32.0);
@@ -735,6 +732,12 @@ impl eframe::App for JLauncherApp {
                         });
                 });
             });
+
+        // Only request periodic repaint at the end of the frame if still visible
+        // (avoids leaving a pending repaint when hide_window() is called during this frame).
+        if self.is_visible {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
     }
 }
 

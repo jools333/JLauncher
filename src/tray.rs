@@ -437,7 +437,9 @@ fn run_unix_tray(tx: Sender<TrayMessage>, running: Arc<AtomicBool>, ctx: egui::C
             if let TrayIconEvent::Click { .. } = event {
                 crate::coordinator::toggle_window();
                 let _ = tx.send(TrayMessage::Toggle);
-                ctx.request_repaint();
+                if crate::coordinator::is_visible() {
+                    ctx.request_repaint();
+                }
             }
         }
 
@@ -454,7 +456,9 @@ fn run_unix_tray(tx: Sender<TrayMessage>, running: Arc<AtomicBool>, ctx: egui::C
             } else if id_str == rescan_id {
                 crate::coordinator::trigger_rescan();
                 let _ = tx.send(TrayMessage::Rescan);
-                ctx.request_repaint();
+                if crate::coordinator::is_visible() {
+                    ctx.request_repaint();
+                }
             } else if id_str == quit_id {
                 crate::coordinator::quit_app();
                 let _ = tx.send(TrayMessage::Quit);

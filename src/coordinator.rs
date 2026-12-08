@@ -22,7 +22,37 @@ pub fn init(ctx: egui::Context, start_hidden: bool) {
 
     let mut lock = EGUI_CTX.lock().unwrap();
     *lock = Some(ctx);
+    drop(lock);
+
+    if start_hidden {
+        schedule_hidden_paint_flush(1);
+    }
 }
+
+#[cfg(target_os = "windows")]
+fn schedule_hidden_paint_flush(expected_rev: u64) {
+    // On Windows, eframe 0.29 sets ControlFlow::Poll when a scheduled repaint timer expires
+    // and only resets to ControlFlow::Wait after RedrawRequested fires. Hidden windows
+    // (SW_HIDE) do not receive synthesized WM_PAINT from Windows, which would leave the
+    // event loop spinning at 100% CPU if a repaint (e.g. TextEdit cursor blink) was
+    // already queued before hiding. Posting a single WM_PAINT after pending timers expire
+    // lets eframe process one no-op frame and return to ControlFlow::Wait.
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        if !IS_VISIBLE.load(Ordering::SeqCst) && REVISION.load(Ordering::SeqCst) == expected_rev {
+            let hwnd = MAIN_HWND.load(Ordering::SeqCst);
+            if hwnd != 0 {
+                unsafe {
+                    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_PAINT};
+                    PostMessageW(hwnd as windows_sys::Win32::Foundation::HWND, WM_PAINT, 0, 0);
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn schedule_hidden_paint_flush(_expected_rev: u64) {}
 
 #[allow(dead_code)]
 pub fn set_main_hwnd(hwnd: isize) {
@@ -273,8 +303,8 @@ pub fn hide_window() {
     let lock = EGUI_CTX.lock().unwrap();
     if let Some(ctx) = lock.as_ref() {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-        ctx.request_repaint();
     }
+    schedule_hidden_paint_flush(rev);
     log::info!("Coordinator: hide_window [DONE]");
 }
 
@@ -301,9 +331,11 @@ pub fn toggle_window() {
 pub fn trigger_rescan() {
     log::info!("Coordinator: trigger_rescan");
     SHOULD_RESCAN.store(true, Ordering::SeqCst);
-    let lock = EGUI_CTX.lock().unwrap();
-    if let Some(ctx) = lock.as_ref() {
-        ctx.request_repaint();
+    if is_visible() {
+        let lock = EGUI_CTX.lock().unwrap();
+        if let Some(ctx) = lock.as_ref() {
+            ctx.request_repaint();
+        }
     }
 }
 

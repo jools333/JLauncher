@@ -3,7 +3,7 @@ Unicode True
 
 !define PRODUCT_NAME "JLauncher"
 !ifndef VERSION
-  !define VERSION "0.2.10"
+  !define VERSION "0.2.11"
 !endif
 !define PRODUCT_PUBLISHER "JLauncher Contributors"
 !define PRODUCT_WEB_SITE "https://github.com/jools333/JLauncher"
